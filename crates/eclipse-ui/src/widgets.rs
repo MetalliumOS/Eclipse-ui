@@ -103,6 +103,11 @@ impl TextField {
         }
     }
 
+    /// Put the cursor after `chars` characters (past the end: at the end).
+    pub fn set_cursor(&mut self, chars: usize) {
+        self.cursor = chars.min(self.text.chars().count());
+    }
+
     /// Put the cursor where a tap at `x` (relative to the text's left edge) lands, between the two characters it is nearest.
     pub fn tap(&mut self, face: &Face, x: i32) {
         let mut best = (i32::MAX, 0);
@@ -215,6 +220,15 @@ mod tests {
         assert_eq!(f.cursor(), 0);
         f.tap(&BODY, 5000);
         assert_eq!(f.cursor(), 4);
+    }
+
+    #[test]
+    fn the_cursor_can_be_set_and_stays_inside_the_text() {
+        let mut f = TextField::with_text(10, "abc");
+        f.set_cursor(1);
+        assert_eq!(f.cursor(), 1);
+        f.set_cursor(99);
+        assert_eq!(f.cursor(), 3);
     }
 
     #[test]

@@ -77,6 +77,20 @@ impl Scroller {
         }
         self.vel != 0 || self.pos != self.rest_now()
     }
+    /// It is at the far end (the end of the content).
+    pub fn at_end(&self) -> bool {
+        self.pos <= self.min
+    }
+    /// Jump to the far end without any motion.
+    pub fn to_end(&mut self) {
+        self.pos = self.min;
+        self.vel = 0;
+    }
+    /// Jump by `px` (positive: towards the start), staying inside the content.
+    pub fn jump(&mut self, px: i32) {
+        self.pos = (self.pos + px * 256).clamp(self.min, 0);
+        self.vel = 0;
+    }
     /// Where it is heading: the chosen snap point, or the nearest legal place.
     fn rest_now(&self) -> i32 {
         if self.snap == 0 { self.pos.clamp(self.min, 0) } else { self.rest }
@@ -90,6 +104,75 @@ impl Scroller {
         let ahead = p + (self.vel / 2) as i32;
         let n = (ahead + self.snap / 2).div_euclid(self.snap);
         (n * self.snap).clamp(self.min, 0)
+    }
+}
+
+/// A vertical scroll view that follows the end of its content, like a terminal: new lines keep the newest in view until the user scrolls back, and reaching the end again
+/// makes it follow once more.
+#[derive(Clone, Copy, Debug)]
+pub struct Tail {
+    pub scroll: Scroller,
+    follow: bool,
+}
+
+impl Tail {
+    pub fn new() -> Tail {
+        Tail { scroll: Scroller::new(0, 0, 0), follow: true }
+    }
+
+    /// The content is `content` pixels tall in a view `view` pixels tall (either changed).
+    pub fn resize(&mut self, content: i32, view: i32) {
+        self.scroll.set_content(content, view);
+        if self.follow {
+            self.scroll.to_end();
+        }
+    }
+
+    pub fn following(&self) -> bool {
+        self.follow
+    }
+
+    /// A finger moved by `dy` pixels (positive: down, which shows earlier content).
+    pub fn drag(&mut self, dy: i32, now: u32) {
+        self.scroll.drag(dy * 256, now);
+        self.follow = false;
+    }
+
+    /// The finger lifted at `v` pixels per second.
+    pub fn release(&mut self, v: i32, now: u32) {
+        self.scroll.release(v, now);
+    }
+
+    /// A wheel click or a page key: jump `px` pixels (positive: towards earlier content).
+    pub fn jump(&mut self, px: i32) {
+        self.scroll.jump(px);
+        self.follow = self.scroll.at_end();
+    }
+
+    /// Show the end again (the user typed).
+    pub fn to_end(&mut self) {
+        self.scroll.to_end();
+        self.follow = true;
+    }
+
+    /// Advance the fling. Returns true while anything moves.
+    pub fn tick(&mut self, now: u32) -> bool {
+        let moving = self.scroll.tick(now);
+        if !self.scroll.moving() && self.scroll.at_end() {
+            self.follow = true;
+        }
+        moving
+    }
+
+    /// How far the content is shifted up (0 or negative), in pixels.
+    pub fn offset(&self) -> i32 {
+        self.scroll.pixel()
+    }
+}
+
+impl Default for Tail {
+    fn default() -> Tail {
+        Tail::new()
     }
 }
 
@@ -137,5 +220,59 @@ mod tests {
         s.release(0, 5010);
         run(&mut s, 5010);
         assert_eq!(s.pixel(), -1000);
+    }
+
+    #[test]
+    fn a_tail_follows_new_content_until_the_user_scrolls_back() {
+        let mut t = Tail::new();
+        t.resize(2000, 1000);
+        assert_eq!(t.offset(), -1000, "starts at the end");
+        t.resize(2200, 1000);
+        assert_eq!(t.offset(), -1200, "new lines keep the newest in view");
+        t.drag(300, 0);
+        t.release(0, 10);
+        let before = t.offset();
+        assert!(!t.following());
+        t.resize(2400, 1000);
+        assert_eq!(t.offset(), before, "scrolled back: the view stays where it is");
+    }
+
+    #[test]
+    fn a_tail_follows_again_once_it_reaches_the_end() {
+        let mut t = Tail::new();
+        t.resize(3000, 1000);
+        t.jump(500);
+        assert!(!t.following());
+        t.jump(-500);
+        assert!(t.following(), "back at the end");
+        t.drag(200, 0);
+        t.release(-4000, 10); // flung down to the end
+        let mut now = 10;
+        for _ in 0..600 {
+            now += 16;
+            if !t.tick(now) {
+                break;
+            }
+        }
+        assert!(t.following());
+        assert_eq!(t.offset(), -2000);
+    }
+
+    #[test]
+    fn a_tail_with_less_content_than_the_view_stays_at_the_top() {
+        let mut t = Tail::new();
+        t.resize(300, 1000);
+        assert_eq!(t.offset(), 0);
+        t.jump(-50);
+        assert_eq!(t.offset(), 0);
+    }
+
+    #[test]
+    fn typing_brings_back_the_end() {
+        let mut t = Tail::new();
+        t.resize(3000, 1000);
+        t.jump(800);
+        t.to_end();
+        assert_eq!((t.offset(), t.following()), (-2000, true));
     }
 }
