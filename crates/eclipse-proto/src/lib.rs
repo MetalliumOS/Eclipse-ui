@@ -268,6 +268,8 @@ pub mod ev {
     pub const RELOAD: u32 = 13;
     /// A system setting: `a` = the key ([`setting`](super::setting)), `b` = the value (the accent's index) or `b`, `c`, `d` = the name's 12 bytes.
     pub const SETTING: u32 = 14;
+    /// The shell hid the on-screen keyboard (Back, Home, another page): the page's text field has lost the keyboard, so finish what it was editing.
+    pub const TEXT_INPUT_END: u32 = 15;
 }
 
 /// One event in the ring.
