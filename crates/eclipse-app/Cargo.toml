@@ -1,0 +1,15 @@
+[package]
+name = "eclipse-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "What a Metallium-OS program needs to show a page in the shell: the window protocol's transport on system calls"
+
+[dependencies]
+eclipse-client = { path = "../eclipse-client" }
+eclipse-proto = { path = "../eclipse-proto" }
+# the OS Makefile points this at its own copy when it builds a desktop's programs
+metallium-driver-rt = { git = "https://github.com/anthonydarkoonx/metallium-os", rev = "7fc6105" }
+
+[lints]
+workspace = true

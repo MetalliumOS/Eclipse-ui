@@ -1,0 +1,12 @@
+[package]
+name = "eclipse-client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The program side of the window protocol: connect, make windows, draw, read events"
+
+[dependencies]
+eclipse-proto = { path = "../eclipse-proto" }
+
+[lints]
+workspace = true

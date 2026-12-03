@@ -1,0 +1,9 @@
+[package]
+name = "eclipse-proto"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The window protocol of Metallium-OS (forked from GlieseWM's): ops, events, word packing, the session page and its event ring"
+
+[lints]
+workspace = true
