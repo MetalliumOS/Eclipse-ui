@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 pub mod anim;
+pub mod fonts;
 pub mod metrics;
 pub mod scroll;
 pub mod theme;
