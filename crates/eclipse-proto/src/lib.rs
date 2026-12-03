@@ -82,6 +82,10 @@ pub mod want {
     pub const NOT_FULLSCREEN: u32 = 2;
     pub const FLOAT: u32 = 3;
     pub const TILE: u32 = 4;
+    /// A text area was tapped: show the on-screen keyboard (it sends KEY events to the window).
+    pub const TEXT_INPUT: u32 = 5;
+    /// Nothing wants text any more: hide the on-screen keyboard.
+    pub const NO_TEXT_INPUT: u32 = 6;
 }
 
 /// Pointer shapes.
