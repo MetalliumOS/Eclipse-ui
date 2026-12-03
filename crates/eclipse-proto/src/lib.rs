@@ -43,6 +43,9 @@ pub mod op {
     pub const SET_CURSOR: u8 = 9;
     /// `arg` = a [`want`]: what the window would like (the window manager decides).
     pub const WANT: u8 = 10;
+    /// Change a system setting (see [`setting`](super::setting)): `arg` = the key; `w1` = the value (the accent's index, or the name's first 8 bytes, little-endian), `w2` = the name's last 4 bytes.
+    /// Every client is told (a SETTING event). Any client may ask; a window manager with program identities could limit it to the Settings program.
+    pub const SET_SETTING: u8 = 11;
 
     // 32..=47: any program. 48..=63: the desktop role only. (PLAN.md §7)
     /// Read-only state for tools: `arg` = what (see `eclipse-core`).
@@ -86,6 +89,37 @@ pub mod want {
     pub const TEXT_INPUT: u32 = 5;
     /// Nothing wants text any more: hide the on-screen keyboard.
     pub const NO_TEXT_INPUT: u32 = 6;
+}
+
+/// System settings every client is told about (SETTING events, sent when a client says HELLO and whenever one changes).
+pub mod setting {
+    /// The accent colour: an index into the theme's palette (0..ACCENTS).
+    pub const ACCENT: u32 = 1;
+    /// The device name: up to [`NAME_MAX`] bytes of UTF-8.
+    pub const NAME: u32 = 2;
+    pub const ACCENTS: u32 = 8;
+    pub const NAME_MAX: usize = 12;
+
+    /// A name as the three words of a SETTING event (NUL padded).
+    pub fn name_words(name: &str) -> [u32; 3] {
+        let mut b = [0u8; NAME_MAX];
+        let mut n = name.len().min(NAME_MAX);
+        while !name.is_char_boundary(n) {
+            n -= 1;
+        }
+        b[..n].copy_from_slice(&name.as_bytes()[..n]);
+        [u32::from_le_bytes([b[0], b[1], b[2], b[3]]), u32::from_le_bytes([b[4], b[5], b[6], b[7]]), u32::from_le_bytes([b[8], b[9], b[10], b[11]])]
+    }
+
+    /// The bytes of a name given as three words, and how many of them are the name.
+    pub fn name_bytes(w: [u32; 3]) -> ([u8; NAME_MAX], usize) {
+        let mut b = [0u8; NAME_MAX];
+        for (i, word) in w.iter().enumerate() {
+            b[i * 4..i * 4 + 4].copy_from_slice(&word.to_le_bytes());
+        }
+        let n = b.iter().position(|&c| c == 0).unwrap_or(NAME_MAX);
+        (b, n)
+    }
 }
 
 /// Pointer shapes.
@@ -232,6 +266,8 @@ pub mod ev {
     pub const EXEC: u32 = 12;
     /// For the desktop role: read the config again.
     pub const RELOAD: u32 = 13;
+    /// A system setting: `a` = the key ([`setting`](super::setting)), `b` = the value (the accent's index) or `b`, `c`, `d` = the name's 12 bytes.
+    pub const SETTING: u32 = 14;
 }
 
 /// One event in the ring.

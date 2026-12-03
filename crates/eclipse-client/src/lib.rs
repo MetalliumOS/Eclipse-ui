@@ -110,6 +110,17 @@ impl Connection {
         status(t.call([p::w0(op::SET_LIMITS, num, 0), p::size_word(min.0, min.1), p::size_word(max.0, max.1)])).map(|_| ())
     }
 
+    /// Change the accent colour for everyone (an index into the palette).
+    pub fn set_accent(&mut self, t: &mut dyn Transport, index: u32) -> Result<(), i64> {
+        status(t.call([p::w0(op::SET_SETTING, 0, p::setting::ACCENT), index as u64, 0])).map(|_| ())
+    }
+
+    /// Change the device name for everyone (at most `setting::NAME_MAX` bytes).
+    pub fn set_name(&mut self, t: &mut dyn Transport, name: &str) -> Result<(), i64> {
+        let w = p::setting::name_words(name);
+        status(t.call([p::w0(op::SET_SETTING, 0, p::setting::NAME), w[0] as u64 | (w[1] as u64) << 32, w[2] as u64])).map(|_| ())
+    }
+
     pub fn want(&mut self, t: &mut dyn Transport, num: u8, what: u32) -> Result<(), i64> {
         status(t.call([p::w0(op::WANT, num, what), 0, 0])).map(|_| ())
     }
