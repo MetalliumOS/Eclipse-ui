@@ -1,0 +1,23 @@
+# eclipse-ui: the Metro-style GUI toolkit of Metallium-OS (tiles, panoramic pages, scrolling and transitions). See README.md.
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0 OR MIT"
+
+[profile.test]
+opt-level = 2
+
+[profile.release]
+panic = "abort"
+opt-level = "s"
+
+# The same hardening lints as metallium-os.
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "deny"

@@ -1,0 +1,13 @@
+[package]
+name = "eclipse-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The Metro-style GUI toolkit for Metallium-OS: theme, animation, scrolling with fling and snapping, tile layout, drawing on metallium-gfx"
+
+[dependencies]
+metallium-gfx = { git = "https://github.com/anthonydarkoonx/metallium-os", rev = "7fc6105" }
+metallium-input = { git = "https://github.com/anthonydarkoonx/metallium-os", rev = "7fc6105" }
+
+[lints]
+workspace = true

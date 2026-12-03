@@ -1,0 +1,141 @@
+//! One-dimensional scrolling with fling and snapping: the panorama's horizontal motion and a list's vertical one.
+//! Positions are in 1/256 pixel (like `metallium_input::Fx`), time in milliseconds.
+
+/// Friction: the share of the velocity kept each 16 ms step, out of 256.
+const KEEP: i64 = 232;
+const STEP_MS: u32 = 16;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Scroller {
+    /// Offset of the content's left (or top) edge relative to the view, 1/256 px. 0 = at the start; content moves in the negative direction.
+    pub pos: i32,
+    /// Velocity, 1/256 px per second.
+    vel: i64,
+    last: u32,
+    dragging: bool,
+    /// Lowest offset (content length - view length, negated), 0 or less.
+    min: i32,
+    /// Where it should come to rest: a multiple of `snap` (1/256 px), or any place if 0.
+    snap: i32,
+    /// Where it comes to rest, chosen when the finger lifts.
+    rest: i32,
+}
+
+impl Scroller {
+    pub fn new(content: i32, view: i32, snap: i32) -> Scroller {
+        Scroller { pos: 0, vel: 0, last: 0, dragging: false, min: -((content - view).max(0)) * 256, snap: snap * 256, rest: 0 }
+    }
+    pub fn set_content(&mut self, content: i32, view: i32) {
+        self.min = -((content - view).max(0)) * 256;
+        self.pos = self.pos.clamp(self.min, 0);
+    }
+    pub fn pixel(&self) -> i32 {
+        (self.pos + 128) >> 8
+    }
+    pub fn moving(&self) -> bool {
+        self.dragging || self.vel != 0
+    }
+    /// A finger is down and moved by `d` (1/256 px). Past either end the content follows at half rate (a rubber band).
+    pub fn drag(&mut self, d: i32, now: u32) {
+        self.dragging = true;
+        self.vel = 0;
+        self.last = now;
+        let over = self.pos > 0 || self.pos < self.min;
+        self.pos += if over { d / 2 } else { d };
+    }
+    /// The finger lifted at `v` (1/256 px per second... in logical px per second, as the recogniser reports it).
+    pub fn release(&mut self, v: i32, now: u32) {
+        self.dragging = false;
+        self.vel = v as i64 * 256;
+        self.last = now;
+        self.rest = self.target();
+    }
+    /// Advance to `now`. Returns true while anything moves.
+    pub fn tick(&mut self, now: u32) -> bool {
+        if self.dragging {
+            return true;
+        }
+        let mut steps = now.saturating_sub(self.last) / STEP_MS;
+        self.last += steps * STEP_MS;
+        while steps > 0 {
+            steps -= 1;
+            self.pos = self.pos.saturating_add((self.vel * STEP_MS as i64 / 1000) as i32);
+            self.vel = self.vel * KEEP / 256;
+            // the pull back from beyond an end, and the pull to the nearest snap point once slow
+            let target = self.rest_now();
+            if self.pos > 0 || self.pos < self.min || (self.vel.abs() < 400 * 256 && self.snap != 0) {
+                let gap = (target - self.pos) as i64;
+                self.vel = self.vel * 3 / 4;
+                self.pos += (gap / 4) as i32;
+                if gap.abs() < 256 && self.vel.abs() < 40 * 256 {
+                    self.pos = target;
+                    self.vel = 0;
+                }
+            } else if self.vel.abs() < 20 * 256 && self.snap == 0 {
+                self.vel = 0;
+            }
+        }
+        self.vel != 0 || self.pos != self.rest_now()
+    }
+    /// Where it is heading: the chosen snap point, or the nearest legal place.
+    fn rest_now(&self) -> i32 {
+        if self.snap == 0 { self.pos.clamp(self.min, 0) } else { self.rest }
+    }
+    fn target(&self) -> i32 {
+        let p = self.pos.clamp(self.min, 0);
+        if self.snap == 0 {
+            return p;
+        }
+        // the nearest multiple of `snap` in the direction the content is going
+        let ahead = p + (self.vel / 2) as i32;
+        let n = (ahead + self.snap / 2).div_euclid(self.snap);
+        (n * self.snap).clamp(self.min, 0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn run(s: &mut Scroller, mut t: u32) -> u32 {
+        for _ in 0..600 {
+            t += 16;
+            if !s.tick(t) {
+                break;
+            }
+        }
+        t
+    }
+    #[test]
+    fn fling_slows_and_stops_inside_the_content() {
+        let mut s = Scroller::new(3000, 1000, 0);
+        s.drag(-300 * 256, 0);
+        s.release(-1500, 10);
+        run(&mut s, 10);
+        assert!(!s.moving());
+        assert!(s.pixel() < -300 && s.pixel() >= -2000);
+    }
+    #[test]
+    fn it_never_rests_past_an_end() {
+        let mut s = Scroller::new(1500, 1000, 0);
+        s.drag(-100 * 256, 0);
+        s.release(-6000, 10);
+        run(&mut s, 10);
+        assert_eq!(s.pixel(), -500);
+        s.drag(200 * 256, 2000);
+        s.release(3000, 2010);
+        run(&mut s, 2010);
+        assert_eq!(s.pixel(), 0);
+    }
+    #[test]
+    fn it_snaps_to_pages() {
+        let mut s = Scroller::new(3000, 1000, 1000);
+        s.drag(-420 * 256, 0); // past a third of a page: the next page
+        s.release(-300, 10);
+        run(&mut s, 10);
+        assert_eq!(s.pixel(), -1000);
+        s.drag(-100 * 256, 5000); // a short drag comes back
+        s.release(0, 5010);
+        run(&mut s, 5010);
+        assert_eq!(s.pixel(), -1000);
+    }
+}
