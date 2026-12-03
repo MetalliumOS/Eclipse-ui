@@ -57,6 +57,34 @@ pub fn pack(rows: i32, sizes: &[TileSize], out: &mut [Cell]) -> i32 {
     used
 }
 
+/// The same packing for a screen that scrolls down: `cols` unit columns across, tiles flowing in rows (left to right, then down). Returns the number of rows used.
+/// (It is `pack` with the axes swapped: a tile of `w x h` cells is packed as `h x w` into `cols` rows, and the answers are swapped back.)
+pub fn pack_rows(cols: i32, sizes: &[TileSize], out: &mut [Cell]) -> i32 {
+    // Every tile must fit across: a wide or large tile needs 4 columns.
+    let mut occ = [0u64; 64]; // occ[row] = bitmask of the occupied columns (up to 64 columns)
+    let mut used = 0;
+    for (i, &s) in sizes.iter().enumerate().take(out.len()) {
+        let (w, h) = s.cells();
+        if w > cols || cols > 64 {
+            continue;
+        }
+        'find: for row in 0..64 - h {
+            for col in 0..=(cols - w) {
+                let mask = ((1u64 << w) - 1) << col;
+                if (0..h).all(|dy| occ[(row + dy) as usize] & mask == 0) {
+                    for dy in 0..h {
+                        occ[(row + dy) as usize] |= mask;
+                    }
+                    out[i] = Cell { col, row };
+                    used = used.max(row + h);
+                    break 'find;
+                }
+            }
+        }
+    }
+    used
+}
+
 /// The pixel rectangle `(x, y, w, h)` of a tile, given the unit and gutter (a tile spans its cells and the gutters between them).
 pub fn rect(cell: Cell, size: TileSize, unit: i32, gutter: i32) -> (i32, i32, i32, i32) {
     let (w, h) = size.cells();
@@ -92,6 +120,24 @@ mod tests {
                 assert!(apart, "{i} and {j} overlap");
             }
         }
+    }
+    #[test]
+    fn rows_flow_left_to_right_then_down() {
+        let mut c = [Cell { col: 0, row: 0 }; 5];
+        let rows = pack_rows(4, &[Wide, Medium, Medium, Small, Small], &mut c);
+        assert_eq!(c[0], Cell { col: 0, row: 0 }); // a wide tile fills the first two rows
+        assert_eq!(c[1], Cell { col: 0, row: 2 });
+        assert_eq!(c[2], Cell { col: 2, row: 2 });
+        assert_eq!(c[3], Cell { col: 0, row: 4 });
+        assert_eq!(c[4], Cell { col: 1, row: 4 });
+        assert_eq!(rows, 5);
+    }
+    #[test]
+    fn a_tile_wider_than_the_screen_is_skipped_not_overlapped() {
+        let mut c = [Cell { col: 9, row: 9 }; 2];
+        pack_rows(2, &[Wide, Small], &mut c);
+        assert_eq!(c[0], Cell { col: 9, row: 9 }); // untouched
+        assert_eq!(c[1], Cell { col: 0, row: 0 });
     }
     #[test]
     fn pixel_rect_spans_the_gutter() {
