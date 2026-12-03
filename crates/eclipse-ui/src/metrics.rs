@@ -40,7 +40,7 @@ impl Metrics {
         let unit = ((w - 2 * margin - (cols - 1) * gutter) / cols).max(16);
         let title_scale = (short / 140).clamp(2, 6);
         let text_scale = if short >= 700 { 2 } else { 1 };
-        let top = margin + title_scale * GLYPH_H + margin;
+        let top = margin;
         let bottom = (short / 18).clamp(16, 48) + margin / 2;
         let row = (unit * 2 / 3).max(text_scale * GLYPH_H * 2 + 16);
         Metrics { w, h, cols, unit, gutter, margin, top, bottom, title_scale, text_scale, row }
