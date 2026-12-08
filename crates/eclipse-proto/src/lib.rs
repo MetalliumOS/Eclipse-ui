@@ -181,8 +181,8 @@ pub const fn buffer_pages(w: u32, h: u32) -> usize {
     (2 * w as usize * h as usize).div_ceil(1024)
 }
 
-/// The largest pool (`SHM_CREATE` takes at most 4096 pages: 16 MiB, two 1920 x 1080 buffers).
-pub const MAX_POOL_PAGES: usize = 4096;
+/// The largest pool (`SHM_CREATE` takes at most 16384 pages: 64 MiB; two 1080 x 2340 phone buffers are 4936 pages, two 1920 x 1080 ones 4050).
+pub const MAX_POOL_PAGES: usize = 16384;
 /// The most pools a program has at once.
 pub const MAX_POOLS: usize = 6;
 
