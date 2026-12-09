@@ -276,8 +276,8 @@ impl Form {
                 below = ly + 8 + f.small.line_height();
             }
             Control::Link => {
+                // (Metro rows have no arrows: the name is the target)
                 c.label(self.x, ly, f.body, fg, 255, row.label);
-                c.label_right(self.x + self.w, ly, f.body, pal.subtle, 255, ">");
             }
             Control::Button => {
                 c.label(self.x, ly, f.body, if on { self.accent } else { pal.disabled }, 255, row.label);
@@ -288,10 +288,7 @@ impl Form {
             Control::Switch(state) => {
                 c.label(self.x, ly, f.body, fg, 255, row.label);
                 if let Some(s) = p.switch {
-                    c.fill_round(s, s.h / 2, if state { mark } else { pal.panel_active }, 255);
-                    let k = s.h - 8;
-                    let kx = if state { s.right() - 4 - k } else { s.x + 4 };
-                    c.fill_round(Rect::new(kx, s.y + 4, k, k), k / 2, if state { ON_ACCENT } else if on { pal.subtle } else { pal.disabled }, 255);
+                    crate::metro::draw_toggle(c, s, state, on, self.accent, pal);
                 }
             }
             Control::Choice { options, selected } => {
@@ -306,12 +303,7 @@ impl Form {
             Control::Slider(v) => {
                 c.label(self.x, ly, f.body, fg, 255, row.label);
                 if let Some(t) = p.track {
-                    let mid = t.y + t.h / 2;
-                    let at = t.x + t.w * v.min(100) as i32 / 100;
-                    c.fill(Rect::new(t.x, mid - 2, t.w, 4), pal.panel_active);
-                    c.fill(Rect::new(t.x, mid - 2, at - t.x, 4), mark);
-                    let k = t.h / 2;
-                    c.fill_round(Rect::new(at - k / 2, mid - k / 2, k, k), k / 2, if on { pal.foreground } else { pal.disabled }, 255);
+                    crate::metro::draw_slider(c, t, v, on, self.accent, pal);
                     below = t.bottom();
                 }
             }

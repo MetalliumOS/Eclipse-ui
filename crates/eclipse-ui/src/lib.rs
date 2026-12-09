@@ -12,6 +12,7 @@ pub mod anim;
 pub mod fonts;
 pub mod form;
 pub mod metrics;
+pub mod metro;
 pub mod osk;
 pub mod scroll;
 pub mod theme;
