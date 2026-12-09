@@ -1,6 +1,8 @@
 # Eclipse-ui
 
-> Part of [Metallium-OS](https://github.com/MetalliumOS). To build the whole system from one clone: `git clone --recursive https://github.com/MetalliumOS/Metallium`.
+[![CI](https://github.com/MetalliumOS/Eclipse-ui/actions/workflows/ci.yml/badge.svg)](https://github.com/MetalliumOS/Eclipse-ui/actions/workflows/ci.yml)
+
+> Part of [Metallium-OS](https://github.com/MetalliumOS). To build the whole system from one clone: `git clone --recursive https://github.com/MetalliumOS/Metallium-OS`.
 
 The Metro-style GUI toolkit for [Metallium-OS](https://github.com/MetalliumOS/Metallium-kernel): flat colour, large light type, motion instead of chrome, touch first (mouse and keyboard work too).
 Built on `metallium-gfx` (drawing) and `metallium-input` (pointer events and gestures). `no_std`, integer maths only, host-tested.
