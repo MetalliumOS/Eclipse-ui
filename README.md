@@ -1,6 +1,6 @@
-# eclipse-ui
+# Eclipse-ui
 
-The Metro-style GUI toolkit for [Metallium-OS](https://github.com/MetalliumOS/metallium-os): flat colour, large light type, motion instead of chrome, touch first (mouse and keyboard work too).
+The Metro-style GUI toolkit for [Metallium-OS](https://github.com/MetalliumOS/Metallium-kernel): flat colour, large light type, motion instead of chrome, touch first (mouse and keyboard work too).
 Built on `metallium-gfx` (drawing) and `metallium-input` (pointer events and gestures). `no_std`, integer maths only, host-tested.
 
 | Module | What it is |
