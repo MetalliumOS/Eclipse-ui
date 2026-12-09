@@ -143,6 +143,7 @@ pub mod setting {
     pub fn default(key: u32) -> u32 {
         match key {
             CLOCK_24H => 1,
+            TEXT_SIZE => 1, // Large: the normal faces are small on a phone
             TIME_ZONE => ZONE_BIAS,
             _ => 0,
         }
