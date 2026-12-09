@@ -1,14 +1,33 @@
-//! The on-screen keyboard's look and layout, shared by everything that shows one (the shell's pages and the greeter): four rows of flat squares on a black panel, three layers
+//! The on-screen keyboard's look and layout, shared by everything that shows one (the shell's pages and the greeter): four rows of flat squares on a panel in the theme's colours, three layers
 //! (letters, symbols, more symbols: together every printable ASCII character), the pressed key and an active Shift in the user's accent colour. What a key *sends* is the user's
 //! business (the shell turns it into key events, the greeter into its own keys); this module only says where keys are, which key a point is on, and how they look.
 use crate::fonts::{text_centered, Fonts};
+use crate::theme::Palette;
 use alloc::vec::Vec;
 use metallium_gfx::{Canvas, Rect};
 
-const PANEL: u32 = 0x000000;
-const KEY: u32 = 0x333333;
-const KEY_SPECIAL: u32 = 0x1F1F1F;
-const INK: u32 = 0xE6E6E6;
+/// The keyboard's colours for a theme: the panel the keys sit on (it shows in the gaps), a letter key, a special key (Shift, Back, Enter, the layer keys) and the ink.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Colours {
+    pub panel: u32,
+    pub key: u32,
+    pub special: u32,
+    pub ink: u32,
+}
+
+impl Colours {
+    /// Black panel, dark keys.
+    pub const DARK: Colours = Colours { panel: 0x000000, key: 0x333333, special: 0x1F1F1F, ink: 0xE6E6E6 };
+
+    /// For a palette: the dark theme keeps its own fixed colours; a light theme takes the palette's (the panel is its rule colour, so high contrast gives black gaps between white keys).
+    pub fn of(pal: &Palette) -> Colours {
+        if pal.background & 0xFF > 0x80 {
+            Colours { panel: pal.line, key: pal.background, special: pal.panel_active, ink: pal.foreground }
+        } else {
+            Colours::DARK
+        }
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Key {
@@ -116,12 +135,13 @@ fn p(x: i32, y: i32) -> (i32, i32) {
     (x * 16, y * 16)
 }
 
-/// Draw the panel. A pressed key and an active Shift take the user's accent colour, as a tile would. `enter` is the label of the Enter key.
-pub fn draw(c: &mut Canvas, area: Rect, st: State, down: Option<Key>, f: &Fonts, accent: u32, enter: &str) {
-    c.fill(area, PANEL);
+/// Draw the panel in the palette's colours (see [`Colours::of`]). A pressed key and an active Shift take the user's accent colour, as a tile would. `enter` is the label of the Enter key.
+pub fn draw(c: &mut Canvas, area: Rect, st: State, down: Option<Key>, f: &Fonts, pal: &Palette, accent: u32, enter: &str) {
+    let Colours { panel, key, special: key_special, ink: INK } = Colours::of(pal);
+    c.fill(area, panel);
     for (r, k) in layout(area, st) {
         let special = matches!(k, Key::Shift | Key::Back | Key::Enter | Key::Layer | Key::More);
-        let colour = if Some(k) == down || (k == Key::Shift && st.shift) { accent } else if special { KEY_SPECIAL } else { KEY };
+        let colour = if Some(k) == down || (k == Key::Shift && st.shift) { accent } else if special { key_special } else { key };
         c.fill(r, colour); // flat squares, as tiles are
         let (cx, cy) = (r.x + r.w / 2, r.y + r.h / 2);
         let arm = r.h / 5;
@@ -153,6 +173,19 @@ pub fn draw(c: &mut Canvas, area: Rect, st: State, down: Option<Key>, f: &Fonts,
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_dark_theme_keeps_its_colours_and_the_light_theme_has_light_keys() {
+        use crate::theme::Palette;
+        assert_eq!(Colours::of(&Palette::DARK), Colours::DARK);
+        assert_eq!(Colours::of(&Palette::new(0, true)), Colours::DARK, "high contrast dark is the same keyboard");
+        let l = Colours::of(&Palette::LIGHT);
+        assert_eq!((l.key, l.ink), (0xFFFFFF, 0x000000), "white keys, black ink");
+        assert_ne!(l.panel, l.key, "the gaps between keys show");
+        assert_ne!(l.special, l.key, "special keys are told apart");
+        let hc = Colours::of(&Palette::new(1, true));
+        assert_eq!((hc.panel, hc.key), (0x000000, 0xFFFFFF), "high contrast light: black gaps between white keys");
+    }
 
     #[test]
     fn every_printable_character_can_be_typed() {
