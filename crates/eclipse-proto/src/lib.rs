@@ -149,6 +149,24 @@ pub mod setting {
         }
     }
 
+    /// The settings the login screen draws with, for whoever logged in last: the user's files are sealed until they log in, so the desktop gives these to
+    /// the session service (metallium-os `sessiond`, `LOOK`) and the greeter asks for them (`LOOK_OF`). In this order in [`unpack_look`]'s answer.
+    pub const LOOK_KEYS: [u32; 4] = [ACCENT, THEME, TEXT_SIZE, HIGH_CONTRAST];
+
+    /// [`LOOK_KEYS`] in one word: accent in bits 0..8, theme 8..12, text size 12..16, high contrast bit 16, and bit 23 set (a word with it clear is "none").
+    pub fn pack_look(value: impl Fn(u32) -> u32) -> u32 {
+        (value(ACCENT) & 0xFF) | (value(THEME) & 0xF) << 8 | (value(TEXT_SIZE) & 0xF) << 12 | (value(HIGH_CONTRAST) & 1) << 16 | 1 << 23
+    }
+
+    /// A word from [`pack_look`] as the values of [`LOOK_KEYS`] (each clamped to its range); none for a word without the marker bit.
+    pub fn unpack_look(w: u32) -> Option<[u32; 4]> {
+        if w & 1 << 23 == 0 {
+            return None;
+        }
+        let raw = [w & 0xFF, w >> 8 & 0xF, w >> 12 & 0xF, w >> 16 & 1];
+        Some(core::array::from_fn(|i| raw[i].min(max(LOOK_KEYS[i]).unwrap_or(u32::MAX))))
+    }
+
     /// A [`TIME_ZONE`] value as minutes east of UTC.
     pub fn zone_minutes(value: u32) -> i32 {
         value.min(ZONE_MAX) as i32 - ZONE_BIAS as i32
@@ -417,6 +435,17 @@ mod tests {
         assert_eq!(setting::zone_minutes(setting::zone_value(330)), 330);
         assert_eq!(setting::zone_value(-24 * 60), 0);
         assert_eq!(setting::zone_minutes(setting::default(setting::TIME_ZONE)), 0);
+        // the login screen's look survives the trip through one word, and nothing is not a look
+        let v = |k: u32| match k {
+            setting::ACCENT => 5,
+            setting::THEME => 1,
+            setting::TEXT_SIZE => 2,
+            setting::HIGH_CONTRAST => 1,
+            _ => 0,
+        };
+        assert_eq!(setting::unpack_look(setting::pack_look(v)), Some([5, 1, 2, 1]));
+        assert_eq!(setting::unpack_look(0), None);
+        assert_eq!(setting::unpack_look(setting::pack_look(|_| 0) | 0xF << 12).map(|l| l[2]), Some(setting::TEXT_SIZES - 1), "clamped");
     }
 
     #[test]
