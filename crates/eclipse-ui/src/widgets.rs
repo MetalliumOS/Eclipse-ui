@@ -126,8 +126,13 @@ impl TextField {
 
     /// Draw the field in `r`: the text on a flat panel, a line under it in the accent colour while it has the keyboard, and the cursor. `hint` shows (dimmed) while it is empty.
     pub fn draw(&self, c: &mut Canvas, r: Rect, face: &Face, accent: u32, hint: &str) {
+        self.draw_in(c, r, face, accent, hint, &theme::Palette::DARK)
+    }
+
+    /// [`draw`](Self::draw) in the colours of `pal`.
+    pub fn draw_in(&self, c: &mut Canvas, r: Rect, face: &Face, accent: u32, hint: &str, pal: &theme::Palette) {
         let pad = r.h / 4;
-        c.fill(r, if self.focused { 0x262626 } else { 0x1A1A1A });
+        c.fill(r, if self.focused { pal.panel_active } else { pal.panel });
         if self.focused {
             c.fill(Rect::new(r.x, r.bottom() - 3, r.w, 3), accent);
         }
@@ -139,13 +144,13 @@ impl TextField {
         let shift = (face.width(&before) - room + 4).max(0);
         let inner = c.set_clip(Rect::new(x, r.y, room, r.h).intersect(&c.clip()));
         if self.text.is_empty() {
-            c.label(x, y, face, theme::SUBTLE, 255, hint);
+            c.label(x, y, face, pal.subtle, 255, hint);
         } else {
-            c.label(x - shift, y, face, theme::FOREGROUND, 255, &self.text);
+            c.label(x - shift, y, face, pal.foreground, 255, &self.text);
         }
         if self.focused {
             let cx = x - shift + face.width(&before);
-            c.fill(Rect::new(cx, y, 2, face.line_height()), theme::FOREGROUND);
+            c.fill(Rect::new(cx, y, 2, face.line_height()), pal.foreground);
         }
         c.set_clip(inner);
     }

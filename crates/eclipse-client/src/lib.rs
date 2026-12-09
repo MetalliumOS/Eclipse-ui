@@ -115,6 +115,11 @@ impl Connection {
         status(t.call([p::w0(op::SET_SETTING, 0, p::setting::ACCENT), index as u64, 0])).map(|_| ())
     }
 
+    /// Change a numeric setting for everyone (`setting::max` says which keys are numbers and how large they get).
+    pub fn set_setting(&mut self, t: &mut dyn Transport, key: u32, value: u32) -> Result<(), i64> {
+        status(t.call([p::w0(op::SET_SETTING, 0, key), value as u64, 0])).map(|_| ())
+    }
+
     /// Change the device name for everyone (at most `setting::NAME_MAX` bytes).
     pub fn set_name(&mut self, t: &mut dyn Transport, name: &str) -> Result<(), i64> {
         let w = p::setting::name_words(name);

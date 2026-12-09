@@ -97,7 +97,66 @@ pub mod setting {
     pub const ACCENT: u32 = 1;
     /// The device name: up to [`NAME_MAX`] bytes of UTF-8.
     pub const NAME: u32 = 2;
+    /// The colour scheme: [`DARK`] or [`LIGHT`].
+    pub const THEME: u32 = 3;
+    /// How much larger than usual text is drawn: 0 normal, 1 large, 2 larger.
+    pub const TEXT_SIZE: u32 = 4;
+    /// 1: no page transitions or other motion that is only decoration.
+    pub const REDUCE_MOTION: u32 = 5;
+    /// Seconds without input before the screen goes dark (0: never).
+    pub const SCREEN_TIMEOUT: u32 = 6;
+    /// 1: the clock shows 24 hours (14:05), 0: 12 hours (2:05 PM).
+    pub const CLOCK_24H: u32 = 7;
+    /// The time zone: minutes east of UTC plus [`ZONE_BIAS`] (so the value is never negative). See [`zone_minutes`].
+    pub const TIME_ZONE: u32 = 8;
+    /// 1: no grey text: everything is drawn in the foreground colour.
+    pub const HIGH_CONTRAST: u32 = 9;
+
     pub const ACCENTS: u32 = 8;
+    pub const DARK: u32 = 0;
+    pub const LIGHT: u32 = 1;
+    pub const TEXT_SIZES: u32 = 3;
+    pub const TIMEOUT_MAX: u32 = 3600;
+    /// UTC-12:00 is value 0, UTC+14:00 is the largest.
+    pub const ZONE_BIAS: u32 = 12 * 60;
+    pub const ZONE_MAX: u32 = ZONE_BIAS + 14 * 60;
+
+    /// Every key, in the order a client is told them when it arrives.
+    pub const KEYS: [u32; 9] = [ACCENT, NAME, THEME, TEXT_SIZE, REDUCE_MOTION, SCREEN_TIMEOUT, CLOCK_24H, TIME_ZONE, HIGH_CONTRAST];
+    /// Keys are numbered below this (a table indexed by key fits).
+    pub const KEY_LIMIT: usize = 10;
+
+    /// The largest value a numeric setting takes, or `None` for a key that is not one (the name, or an unknown key).
+    pub fn max(key: u32) -> Option<u32> {
+        match key {
+            ACCENT => Some(ACCENTS - 1),
+            THEME => Some(LIGHT),
+            TEXT_SIZE => Some(TEXT_SIZES - 1),
+            REDUCE_MOTION | CLOCK_24H | HIGH_CONTRAST => Some(1),
+            SCREEN_TIMEOUT => Some(TIMEOUT_MAX),
+            TIME_ZONE => Some(ZONE_MAX),
+            _ => None,
+        }
+    }
+
+    /// What a numeric setting is until somebody sets it.
+    pub fn default(key: u32) -> u32 {
+        match key {
+            CLOCK_24H => 1,
+            TIME_ZONE => ZONE_BIAS,
+            _ => 0,
+        }
+    }
+
+    /// A [`TIME_ZONE`] value as minutes east of UTC.
+    pub fn zone_minutes(value: u32) -> i32 {
+        value.min(ZONE_MAX) as i32 - ZONE_BIAS as i32
+    }
+
+    /// Minutes east of UTC as a [`TIME_ZONE`] value (clamped to the range).
+    pub fn zone_value(minutes: i32) -> u32 {
+        (minutes + ZONE_BIAS as i32).clamp(0, ZONE_MAX as i32) as u32
+    }
     pub const NAME_MAX: usize = 12;
 
     /// A name as the three words of a SETTING event (NUL padded).
@@ -266,7 +325,7 @@ pub mod ev {
     pub const EXEC: u32 = 12;
     /// For the desktop role: read the config again.
     pub const RELOAD: u32 = 13;
-    /// A system setting: `a` = the key ([`setting`](super::setting)), `b` = the value (the accent's index) or `b`, `c`, `d` = the name's 12 bytes.
+    /// A system setting: `a` = the key ([`setting`](super::setting)), `b` = the value (a number) or, for the name, `b`, `c`, `d` = its 12 bytes.
     pub const SETTING: u32 = 14;
     /// The shell hid the on-screen keyboard (Back, Home, another page): the page's text field has lost the keyboard, so finish what it was editing.
     pub const TEXT_INPUT_END: u32 = 15;
@@ -341,6 +400,23 @@ pub fn scratch_read<'a>(page: &[u32], n: usize, out: &'a mut [u8; session::SCRAT
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn settings_table() {
+        for k in setting::KEYS {
+            assert!((k as usize) < setting::KEY_LIMIT);
+            if k != setting::NAME {
+                let m = setting::max(k).expect("numeric");
+                assert!(setting::default(k) <= m, "key {k}");
+            }
+        }
+        assert_eq!(setting::max(setting::NAME), None);
+        assert_eq!(setting::max(99), None);
+        assert_eq!(setting::zone_minutes(setting::zone_value(-5 * 60)), -300);
+        assert_eq!(setting::zone_minutes(setting::zone_value(330)), 330);
+        assert_eq!(setting::zone_value(-24 * 60), 0);
+        assert_eq!(setting::zone_minutes(setting::default(setting::TIME_ZONE)), 0);
+    }
 
     #[test]
     fn packing() {

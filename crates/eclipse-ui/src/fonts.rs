@@ -16,12 +16,38 @@ pub struct Fonts {
     pub mono: &'static Face,
 }
 
+/// The proportional faces from smallest to largest; a size is a step along it.
+const LADDER: [&Face; 5] = [&typeface::CAPTION, &typeface::BODY, &typeface::TITLE, &typeface::LARGE, &typeface::DISPLAY];
+
 impl Fonts {
     pub fn for_metrics(m: &Metrics) -> Fonts {
-        if m.w.min(m.h) >= 700 {
-            Fonts { small: &typeface::BODY, body: &typeface::TITLE, title: &typeface::LARGE, mono: &typeface::MONO }
-        } else {
-            Fonts { small: &typeface::CAPTION, body: &typeface::BODY, title: &typeface::TITLE, mono: &typeface::MONO }
+        Fonts::sized(m, 0)
+    }
+
+    /// The faces for the screen, `step` sizes larger (the user's text size, `eclipse_proto::setting::TEXT_SIZE`: 0 normal, 1 large, 2 larger). The terminal's face
+    /// does not change (its grid is sized in characters).
+    pub fn sized(m: &Metrics, step: u32) -> Fonts {
+        let base = if m.w.min(m.h) >= 700 { 1 } else { 0 };
+        let at = |i: usize| LADDER[(base + i + step.min(2) as usize).min(LADDER.len() - 1)];
+        Fonts { small: at(0), body: at(1), title: at(2), mono: &typeface::MONO }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn larger_text_is_never_smaller() {
+        for (w, h) in [(360, 640), (1024, 768), (1920, 1080)] {
+            let m = Metrics::for_screen(w, h);
+            let lh = |f: Fonts| [f.small.line_height(), f.body.line_height(), f.title.line_height()];
+            let (a, b, c) = (lh(Fonts::sized(&m, 0)), lh(Fonts::sized(&m, 1)), lh(Fonts::sized(&m, 2)));
+            assert_eq!(a, lh(Fonts::for_metrics(&m)));
+            for i in 0..3 {
+                assert!(a[i] < b[i] && b[i] <= c[i], "{w}x{h} face {i}: {a:?} {b:?} {c:?}");
+            }
+            assert_eq!(lh(Fonts::sized(&m, 9)), c, "a size past the largest is the largest");
         }
     }
 }

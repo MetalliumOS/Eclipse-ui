@@ -10,9 +10,11 @@ extern crate std;
 
 pub mod anim;
 pub mod fonts;
+pub mod form;
 pub mod metrics;
 pub mod osk;
 pub mod scroll;
 pub mod theme;
 pub mod tile;
+pub mod time;
 pub mod widgets;
