@@ -2,6 +2,8 @@
 use crate::theme;
 use alloc::string::String;
 use metallium_gfx::typeface::Face;
+use crate::metro::{dr, face_of, run};
+use metallium_draw::{CommandList, Full};
 use metallium_gfx::{Canvas, Rect};
 
 /// evdev key numbers the field reacts to (the numbering of Metallium-OS's input driver).
@@ -131,10 +133,18 @@ impl TextField {
 
     /// [`draw`](Self::draw) in the colours of `pal`.
     pub fn draw_in(&self, c: &mut Canvas, r: Rect, face: &Face, accent: u32, hint: &str, pal: &theme::Palette) {
+        let mut l = CommandList::new();
+        let _ = self.record_in(&mut l, r, face, accent, hint, pal);
+        run(&l, c);
+    }
+
+    /// [`draw_in`](Self::draw_in) recorded into a command list (see `metallium-draw`). The text is clipped to the field by a clip of its own, inside whatever clip the list
+    /// is drawn under.
+    pub fn record_in(&self, l: &mut CommandList, r: Rect, face: &Face, accent: u32, hint: &str, pal: &theme::Palette) -> Result<(), Full> {
         let pad = r.h / 4;
-        c.fill(r, if self.focused { pal.panel_active } else { pal.panel });
+        l.fill(dr(r), if self.focused { pal.panel_active } else { pal.panel })?;
         if self.focused {
-            c.fill(Rect::new(r.x, r.bottom() - 3, r.w, 3), accent);
+            l.fill(dr(Rect::new(r.x, r.bottom() - 3, r.w, 3)), accent)?;
         }
         let y = r.y + (r.h - face.line_height()) / 2;
         let x = r.x + pad;
@@ -142,17 +152,17 @@ impl TextField {
         // keep the cursor in view: when the text is wider than the field, show its end (up to the cursor)
         let before: String = self.text.chars().take(self.cursor).collect();
         let shift = (face.width(&before) - room + 4).max(0);
-        let inner = c.set_clip(Rect::new(x, r.y, room, r.h).intersect(&c.clip()));
+        l.push_clip(dr(Rect::new(x, r.y, room, r.h)))?;
         if self.text.is_empty() {
-            c.label(x, y, face, pal.subtle, 255, hint);
+            l.label(x, y, face_of(face), pal.subtle, 255, hint)?;
         } else {
-            c.label(x - shift, y, face, pal.foreground, 255, &self.text);
+            l.label(x - shift, y, face_of(face), pal.foreground, 255, &self.text)?;
         }
         if self.focused {
             let cx = x - shift + face.width(&before);
-            c.fill(Rect::new(cx, y, 2, face.line_height()), pal.foreground);
+            l.fill(dr(Rect::new(cx, y, 2, face.line_height())), pal.foreground)?;
         }
-        c.set_clip(inner);
+        l.pop_clip()
     }
 }
 
@@ -251,5 +261,36 @@ mod tests {
         let mut c = Canvas::new(&mut px, w, h, w);
         f.draw(&mut c, Rect::new(0, 0, w, h), &BODY, 0x0078D7, "name");
         assert!(px.contains(&0x0078D7), "the accent line shows with focus");
+    }
+
+    /// A field in every state drawn on a canvas, hashed: taken from the code that drew straight on the canvas, before fields were recorded into command lists.
+    #[test]
+    fn drawing_a_field_is_pixel_for_pixel_what_it_was() {
+        let (w, h) = (160, 40);
+        let mut all = alloc::vec::Vec::new();
+        let mut cases: alloc::vec::Vec<TextField> = alloc::vec::Vec::new();
+        cases.push(TextField::new(40));
+        let mut f = TextField::with_text(40, "short");
+        cases.push(f.clone());
+        f.focused = true;
+        cases.push(f.clone());
+        let mut long = TextField::with_text(80, "a text that is much wider than this field is");
+        long.focused = true;
+        cases.push(long.clone());
+        long.key(keys::LEFT, 0);
+        cases.push(long);
+        for field in &cases {
+            let mut px = alloc::vec![0x303030u32; (w * h) as usize];
+            let mut c = Canvas::new(&mut px, w, h, w);
+            field.draw_in(&mut c, Rect::new(10, 5, 140, 30), &BODY, 0x0078D7, "Name", &theme::Palette::DARK);
+            all.extend(px);
+            let mut px = alloc::vec![0x303030u32; (w * h) as usize];
+            let mut c = Canvas::new(&mut px, w, h, w);
+            c.set_clip(Rect::new(20, 0, 60, 40)); // a clip of the caller's: the field's own clip must stay inside it
+            field.draw_in(&mut c, Rect::new(10, 5, 140, 30), &BODY, 0x0078D7, "Name", &theme::Palette::LIGHT);
+            assert_eq!(c.clip(), Rect::new(20, 0, 60, 40), "the caller's clip is back");
+            all.extend(px);
+        }
+        assert_eq!(all.iter().fold(0xcbf29ce484222325u64, |h, &p| (h ^ p as u64).wrapping_mul(0x100000001b3)), 11407829682968732834);
     }
 }
