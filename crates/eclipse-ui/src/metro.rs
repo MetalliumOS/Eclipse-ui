@@ -6,6 +6,8 @@ use crate::metrics::Metrics;
 use crate::theme::Palette;
 use alloc::string::String;
 use metallium_gfx::typeface::{self, Face};
+use metallium_draw::{CommandList, FaceId, Full, NoImages};
+use metallium_draw_soft::{face_id, render};
 use metallium_gfx::{Canvas, Rect};
 
 /// The face of a page title `title` that fits `w` pixels: the display face where it fits, else the next smaller one.
@@ -42,14 +44,31 @@ pub fn header(m: &Metrics, f: &Fonts, y: i32, program: Option<&str>, title: &str
 
 /// Draw a header laid out by [`header`] (`h`) at the same `y`.
 pub fn draw_header(c: &mut Canvas, m: &Metrics, f: &Fonts, pal: &Palette, h: &Header, y: i32, program: Option<&str>, title: &str) {
+    let mut l = CommandList::new();
+    let _ = record_header(&mut l, m, f, pal, h, y, program, title);
+    run(&l, c);
+}
+
+/// Record a header laid out by [`header`] into a command list (see `metallium-draw`). Fails only when the list is full.
+pub fn record_header(l: &mut CommandList, m: &Metrics, f: &Fonts, pal: &Palette, h: &Header, y: i32, program: Option<&str>, title: &str) -> Result<(), Full> {
     let mut at = y;
     if let (Some(p), Some(r)) = (program, h.caps) {
-        c.label(m.margin, at, caps_face(f), pal.foreground, 255, &upper(p));
+        l.label(m.margin, at, face_of(caps_face(f)), pal.foreground, 255, &upper(p))?;
         at += r.h;
     }
     let t = lower(title);
     // (the display face sits a few pixels in from its left edge: pull it back so it lines up with the text under it)
-    c.label(m.margin - 2, at, title_face(&t, m.w - 2 * m.margin), pal.foreground, 255, &t);
+    l.label(m.margin - 2, at, face_of(title_face(&t, m.w - 2 * m.margin)), pal.foreground, 255, &t)
+}
+
+/// The name of one of the toolkit's faces (they are all the built-in ones).
+fn face_of(f: &Face) -> FaceId {
+    face_id(f).unwrap_or(FaceId::Body)
+}
+
+/// Execute a list on a canvas (no images: the toolkit's controls draw none).
+fn run(l: &CommandList, c: &mut Canvas) {
+    render(l, &NoImages, c);
 }
 
 /// `s` in capitals (ASCII).
@@ -65,29 +84,47 @@ pub fn lower(s: &str) -> String {
 /// A Metro toggle in `r`: a square-cornered track with a square thumb. On: the track filled with `accent`, the thumb at the right. Off: an outline, the thumb at
 /// the left. `enabled` false draws it in the dimmed colour.
 pub fn draw_toggle(c: &mut Canvas, r: Rect, on: bool, enabled: bool, accent: u32, pal: &Palette) {
+    let mut l = CommandList::new();
+    let _ = record_toggle(&mut l, r, on, enabled, accent, pal);
+    run(&l, c);
+}
+
+/// [`draw_toggle`] recorded into a command list.
+pub fn record_toggle(l: &mut CommandList, r: Rect, on: bool, enabled: bool, accent: u32, pal: &Palette) -> Result<(), Full> {
     let ink = if enabled { pal.foreground } else { pal.disabled };
     let t = 2;
     for b in [Rect::new(r.x, r.y, r.w, t), Rect::new(r.x, r.bottom() - t, r.w, t), Rect::new(r.x, r.y, t, r.h), Rect::new(r.right() - t, r.y, t, r.h)] {
-        c.fill(b, ink);
+        l.fill(dr(b), ink)?;
     }
     let inner = Rect::new(r.x + 2 * t + 1, r.y + 2 * t + 1, r.w - 4 * t - 2, r.h - 4 * t - 2);
     if on {
-        c.fill(inner, if enabled { accent } else { pal.disabled });
+        l.fill(dr(inner), if enabled { accent } else { pal.disabled })?;
     }
     let k = r.h / 2;
     let kx = if on { r.right() - k } else { r.x };
-    c.fill(Rect::new(kx, r.y, k, r.h), ink);
+    l.fill(dr(Rect::new(kx, r.y, k, r.h)), ink)
 }
 
 /// A Metro slider along `track` at `value` (0..=100): a thin bar, filled in the accent up to the value, and a narrow upright thumb.
 pub fn draw_slider(c: &mut Canvas, track: Rect, value: u32, enabled: bool, accent: u32, pal: &Palette) {
+    let mut l = CommandList::new();
+    let _ = record_slider(&mut l, track, value, enabled, accent, pal);
+    run(&l, c);
+}
+
+/// [`draw_slider`] recorded into a command list.
+pub fn record_slider(l: &mut CommandList, track: Rect, value: u32, enabled: bool, accent: u32, pal: &Palette) -> Result<(), Full> {
     let mid = track.y + track.h / 2;
     let at = track.x + track.w * value.min(100) as i32 / 100;
     let bar = 6;
-    c.fill(Rect::new(track.x, mid - bar / 2, track.w, bar), pal.panel_active);
-    c.fill(Rect::new(track.x, mid - bar / 2, at - track.x, bar), if enabled { accent } else { pal.disabled });
+    l.fill(dr(Rect::new(track.x, mid - bar / 2, track.w, bar)), pal.panel_active)?;
+    l.fill(dr(Rect::new(track.x, mid - bar / 2, at - track.x, bar)), if enabled { accent } else { pal.disabled })?;
     let (kw, kh) = (10, track.h * 2 / 3);
-    c.fill(Rect::new(at - kw / 2, mid - kh / 2, kw, kh), if enabled { pal.foreground } else { pal.disabled });
+    l.fill(dr(Rect::new(at - kw / 2, mid - kh / 2, kw, kh)), if enabled { pal.foreground } else { pal.disabled })
+}
+
+fn dr(r: Rect) -> metallium_draw::Rect {
+    metallium_draw::Rect::new(r.x, r.y, r.w, r.h)
 }
 
 #[cfg(test)]
@@ -125,5 +162,114 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The controls were once drawn straight on the canvas; this is that code, kept as the reference the recorded versions must equal.
+    #[test]
+    fn recorded_controls_draw_what_the_direct_calls_drew() {
+        let pal = Palette::DARK;
+        let (w, h) = (360, 200);
+        let m = Metrics::for_screen(w, 640);
+        let f = Fonts::for_metrics(&m);
+        for (on, enabled) in [(false, true), (true, true), (true, false), (false, false)] {
+            for value in [0u32, 37, 100, 250] {
+                let (tr, tk) = (Rect::new(10, 10, 60, 30), Rect::new(10, 60, 250, 30));
+                let mut a = alloc::vec![0x101010u32; (w * h) as usize];
+                let mut b = a.clone();
+                {
+                    let mut c = Canvas::new(&mut a, w, h, w);
+                    let ink = if enabled {
+                        pal.foreground
+                    } else {
+                        pal.disabled
+                    };
+                    let t = 2;
+                    for r in [
+                        Rect::new(tr.x, tr.y, tr.w, t),
+                        Rect::new(tr.x, tr.bottom() - t, tr.w, t),
+                        Rect::new(tr.x, tr.y, t, tr.h),
+                        Rect::new(tr.right() - t, tr.y, t, tr.h),
+                    ] {
+                        c.fill(r, ink);
+                    }
+                    if on {
+                        c.fill(
+                            Rect::new(
+                                tr.x + 2 * t + 1,
+                                tr.y + 2 * t + 1,
+                                tr.w - 4 * t - 2,
+                                tr.h - 4 * t - 2,
+                            ),
+                            if enabled { 0x0078D7 } else { pal.disabled },
+                        );
+                    }
+                    let k = tr.h / 2;
+                    c.fill(
+                        Rect::new(if on { tr.right() - k } else { tr.x }, tr.y, k, tr.h),
+                        ink,
+                    );
+                    let mid = tk.y + tk.h / 2;
+                    let at = tk.x + tk.w * value.min(100) as i32 / 100;
+                    c.fill(Rect::new(tk.x, mid - 3, tk.w, 6), pal.panel_active);
+                    c.fill(
+                        Rect::new(tk.x, mid - 3, at - tk.x, 6),
+                        if enabled { 0x0078D7 } else { pal.disabled },
+                    );
+                    let kh = tk.h * 2 / 3;
+                    c.fill(
+                        Rect::new(at - 5, mid - kh / 2, 10, kh),
+                        if enabled {
+                            pal.foreground
+                        } else {
+                            pal.disabled
+                        },
+                    );
+                }
+                {
+                    let mut c = Canvas::new(&mut b, w, h, w);
+                    draw_toggle(&mut c, tr, on, enabled, 0x0078D7, &pal);
+                    draw_slider(&mut c, tk, value, enabled, 0x0078D7, &pal);
+                }
+                assert_eq!(a, b, "toggle on={on} enabled={enabled}, slider {value}");
+            }
+        }
+        // the header: the direct calls it replaced
+        let hd = header(&m, &f, 10, Some("Settings"), "Display");
+        let mut a = alloc::vec![0u32; (w * h) as usize];
+        let mut b = a.clone();
+        {
+            let mut c = Canvas::new(&mut a, w, h, w);
+            let mut at = 10;
+            c.label(
+                m.margin,
+                at,
+                caps_face(&f),
+                pal.foreground,
+                255,
+                &upper("Settings"),
+            );
+            at += hd.caps.unwrap().h;
+            let t = lower("Display");
+            c.label(
+                m.margin - 2,
+                at,
+                title_face(&t, m.w - 2 * m.margin),
+                pal.foreground,
+                255,
+                &t,
+            );
+        }
+        draw_header(
+            &mut Canvas::new(&mut b, w, h, w),
+            &m,
+            &f,
+            &pal,
+            &hd,
+            10,
+            Some("Settings"),
+            "Display",
+        );
+        assert_eq!(a, b);
+        assert!(a.iter().any(|&p| p != 0));
     }
 }
