@@ -46,6 +46,14 @@ pub mod op {
     /// Change a system setting (see [`setting`](super::setting)): `arg` = the key; `w1` = the value (the accent's index, or the name's first 8 bytes, little-endian), `w2` = the name's last 4 bytes.
     /// Every client is told (a SETTING event). Any client may ask; a window manager with program identities could limit it to the Settings program.
     pub const SET_SETTING: u8 = 11;
+    /// A window drawn by a command list instead of a buffer (`metallium-draw`'s wire form; see [`MAX_LIST_BYTES`]). Start a list upload: `arg` = the message's total
+    /// bytes. A window needs no buffers for it (no ACK_CONFIGURE): the size to draw for is the configure's, in the session page's table.
+    pub const LIST_BEGIN: u8 = 12;
+    /// The next `arg` bytes of the message are in the session page's scratch area.
+    pub const LIST_CHUNK: u8 = 13;
+    /// The upload is complete: decode it and show it in place of whatever the window showed (buffer or list). `arg` = [`COMMIT_FRAME`] or 0. A message the compositor
+    /// refuses gives E_INVAL and the window keeps what it showed. A COMMIT of a buffer later takes the window back to buffers.
+    pub const LIST_COMMIT: u8 = 14;
 
     // 32..=47: any program. 48..=63: the desktop role only. (PLAN.md §7)
     /// Read-only state for tools: `arg` = what (see `eclipse-core`).
@@ -230,6 +238,9 @@ pub const E_NOMEM: i64 = -8;
 pub const E_AGAIN: i64 = -10;
 /// GL_CONFIG_END: the config has an error.
 pub const E_CONFIG: i64 = -20;
+
+/// The longest message a list upload may have (the list's own limits are tighter: 16384 commands and 256 KiB of text and points).
+pub const MAX_LIST_BYTES: usize = 512 * 1024;
 
 /// The largest window side.
 pub const MAX_SIDE: u32 = 8192;

@@ -250,6 +250,25 @@ impl Connection {
         obj.get_mut(start..start + n)
     }
 
+    /// Show a command list in window `num` instead of a buffer (`LIST_COMMIT`; the window needs no buffers). The list is drawn in the window's own coordinates at the size of
+    /// the last configure. `frame`: send a FRAME_DONE event once it has been shown. A list that draws an image, or is too long for the protocol, is E_INVAL; the window
+    /// keeps what it showed.
+    pub fn commit_list(&mut self, t: &mut dyn Transport, num: u8, list: &metallium_draw::CommandList, frame: bool) -> Result<(), i64> {
+        let bytes = metallium_draw::wire::encode(list).map_err(|_| p::E_INVAL)?;
+        if bytes.len() > p::MAX_LIST_BYTES {
+            return Err(p::E_INVAL);
+        }
+        status(t.call([p::w0(op::LIST_BEGIN, num, bytes.len() as u32), 0, 0]))?;
+        for chunk in bytes.chunks(S::SCRATCH_BYTES) {
+            {
+                let page = t.shm(self.session).ok_or(p::E_NOMEM)?;
+                p::scratch_write(page, chunk);
+            }
+            status(t.call([p::w0(op::LIST_CHUNK, num, chunk.len() as u32), 0, 0]))?;
+        }
+        status(t.call([p::w0(op::LIST_COMMIT, num, if frame { p::COMMIT_FRAME } else { 0 }), 0, 0])).map(|_| ())
+    }
+
     /// Put the back buffer on screen. `damage`: what changed (x, y, w, h in the buffer); `None` for all of it. `frame`: send a
     /// FRAME_DONE event once it has been shown (to pace drawing).
     pub fn commit(&mut self, t: &mut dyn Transport, num: u8, damage: Option<(u32, u32, u32, u32)>, frame: bool) -> Result<(), i64> {
