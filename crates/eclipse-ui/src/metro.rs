@@ -62,12 +62,12 @@ pub fn record_header(l: &mut CommandList, m: &Metrics, f: &Fonts, pal: &Palette,
 }
 
 /// The name of one of the toolkit's faces (they are all the built-in ones).
-fn face_of(f: &Face) -> FaceId {
+pub(crate) fn face_of(f: &Face) -> FaceId {
     face_id(f).unwrap_or(FaceId::Body)
 }
 
 /// Execute a list on a canvas (no images: the toolkit's controls draw none).
-fn run(l: &CommandList, c: &mut Canvas) {
+pub(crate) fn run(l: &CommandList, c: &mut Canvas) {
     render(l, &NoImages, c);
 }
 
@@ -123,7 +123,7 @@ pub fn record_slider(l: &mut CommandList, track: Rect, value: u32, enabled: bool
     l.fill(dr(Rect::new(at - kw / 2, mid - kh / 2, kw, kh)), if enabled { pal.foreground } else { pal.disabled })
 }
 
-fn dr(r: Rect) -> metallium_draw::Rect {
+pub(crate) fn dr(r: Rect) -> metallium_draw::Rect {
     metallium_draw::Rect::new(r.x, r.y, r.w, r.h)
 }
 

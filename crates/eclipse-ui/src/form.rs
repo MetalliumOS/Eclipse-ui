@@ -2,8 +2,10 @@
 //! button) and an optional note under it. A form lays itself out from the fonts and a width, draws itself, and says what a tap at a point meant, so the program
 //! only keeps the values. Plain logic plus `draw`, tested on the host.
 use crate::fonts::Fonts;
+use crate::metro::{dr, face_of, run};
 use crate::theme::{Palette, ON_ACCENT};
 use alloc::vec::Vec;
+use metallium_draw::{CommandList, Full};
 use metallium_gfx::typeface::Face;
 use metallium_gfx::{Canvas, Rect};
 
@@ -251,7 +253,15 @@ impl Form {
 
     /// Draws `rows` from `top` down, skipping those outside the canvas's clip.
     pub fn draw(&self, c: &mut Canvas, rows: &[Row<'_>], top: i32) {
-        let clip = c.clip();
+        let mut l = CommandList::new();
+        let _ = self.record(&mut l, rows, top, c.clip());
+        run(&l, c);
+    }
+
+    /// Records `rows` from `top` down into a command list (see `metallium-draw`), leaving out those outside `visible`. Fails only when the list is full (what
+    /// was recorded up to then stays).
+    pub fn record(&self, l: &mut CommandList, rows: &[Row<'_>], top: i32, visible: Rect) -> Result<(), Full> {
+        let clip = visible;
         let mut y = top;
         for row in rows {
             let p = self.parts(row, y);
@@ -259,11 +269,12 @@ impl Form {
             if p.whole.bottom() < clip.y || p.whole.y > clip.bottom() {
                 continue;
             }
-            self.draw_row(c, row, &p);
+            self.record_row(l, row, &p)?;
         }
+        Ok(())
     }
 
-    fn draw_row(&self, c: &mut Canvas, row: &Row<'_>, p: &Parts) {
+    fn record_row(&self, l: &mut CommandList, row: &Row<'_>, p: &Parts) -> Result<(), Full> {
         let (f, pal) = (&self.fonts, &self.pal);
         let on = row.enabled;
         let fg = if on { pal.foreground } else { pal.disabled };
@@ -272,65 +283,72 @@ impl Form {
         let mut below = ly + self.line();
         match row.control {
             Control::Heading => {
-                c.label(self.x, ly + 8, f.small, self.accent, 255, row.label);
+                l.label(self.x, ly + 8, face_of(f.small), self.accent, 255, row.label)?;
                 below = ly + 8 + f.small.line_height();
             }
             Control::Link => {
                 // (Metro rows have no arrows: the name is the target)
-                c.label(self.x, ly, f.body, fg, 255, row.label);
+                l.label(self.x, ly, face_of(f.body), fg, 255, row.label)?;
             }
             Control::Button => {
-                c.label(self.x, ly, f.body, if on { self.accent } else { pal.disabled }, 255, row.label);
+                l.label(self.x, ly, face_of(f.body), if on { self.accent } else { pal.disabled }, 255, row.label)?;
             }
             Control::Text => {
-                c.label(self.x, ly, f.body, fg, 255, row.label);
+                l.label(self.x, ly, face_of(f.body), fg, 255, row.label)?;
             }
             Control::Switch(state) => {
-                c.label(self.x, ly, f.body, fg, 255, row.label);
+                l.label(self.x, ly, face_of(f.body), fg, 255, row.label)?;
                 if let Some(s) = p.switch {
-                    crate::metro::draw_toggle(c, s, state, on, self.accent, pal);
+                    crate::metro::record_toggle(l, s, state, on, self.accent, pal)?;
                 }
             }
             Control::Choice { options, selected } => {
-                c.label(self.x, ly, f.body, fg, 255, row.label);
+                l.label(self.x, ly, face_of(f.body), fg, 255, row.label)?;
                 for (i, (s, o)) in p.segments.iter().zip(options.iter()).enumerate() {
                     let chosen = i == selected;
-                    c.fill(*s, if chosen { mark } else { pal.panel });
-                    c.label_centered(*s, f.body, if chosen { ON_ACCENT } else { fg }, 255, o);
+                    l.fill(dr(*s), if chosen { mark } else { pal.panel })?;
+                    centered(l, *s, f.body, if chosen { ON_ACCENT } else { fg }, o)?;
                 }
                 below = p.segments.last().map_or(below, |s| s.bottom());
             }
             Control::Slider(v) => {
-                c.label(self.x, ly, f.body, fg, 255, row.label);
+                l.label(self.x, ly, face_of(f.body), fg, 255, row.label)?;
                 if let Some(t) = p.track {
-                    crate::metro::draw_slider(c, t, v, on, self.accent, pal);
+                    crate::metro::record_slider(l, t, v, on, self.accent, pal)?;
                     below = t.bottom();
                 }
             }
             Control::Stepper(text) => {
-                c.label(self.x, ly, f.body, fg, 255, row.label);
+                l.label(self.x, ly, face_of(f.body), fg, 255, row.label)?;
                 if let Some((minus, value, plus)) = p.stepper {
                     for (r, s) in [(minus, "-"), (plus, "+")] {
-                        c.fill(r, pal.panel);
-                        c.label_centered(r, f.title, fg, 255, s);
+                        l.fill(dr(r), pal.panel)?;
+                        centered(l, r, f.title, fg, s)?;
                     }
-                    c.label_centered(value, f.body, fg, 255, text);
+                    centered(l, value, f.body, fg, text)?;
                     below = plus.bottom();
                 }
             }
             Control::Value(v) => {
-                c.label(self.x, ly, f.body, fg, 255, row.label);
-                c.label(self.x, ly + self.line() + 2, f.small, if on { pal.subtle } else { pal.disabled }, 255, v);
+                l.label(self.x, ly, face_of(f.body), fg, 255, row.label)?;
+                l.label(self.x, ly + self.line() + 2, face_of(f.small), if on { pal.subtle } else { pal.disabled }, 255, v)?;
                 below = ly + self.line() + 2 + f.small.line_height();
             }
         }
         let mut ny = below + 4;
-        for l in self.note_lines(row) {
-            c.label(self.x, ny, f.small, pal.subtle, 255, l);
+        for line in self.note_lines(row) {
+            l.label(self.x, ny, face_of(f.small), pal.subtle, 255, line)?;
             ny += f.small.line_height();
         }
+        Ok(())
     }
 }
+
+/// `s` centred in `r` (as `Canvas::label_centered` does).
+fn centered(l: &mut CommandList, r: Rect, face: &Face, color: u32, s: &str) -> Result<(), Full> {
+    l.label(r.x + (r.w - face.width(s)) / 2, r.y + (r.h - face.line_height()) / 2, face_of(face), color, 255, s)
+}
+
 
 #[cfg(test)]
 mod tests {
@@ -430,5 +448,37 @@ mod tests {
         assert_eq!(joined, text.split(' ').collect::<Vec<_>>());
         assert_eq!(wrap(face, "", 100), Vec::<&str>::new());
         assert!(!wrap(face, "Supercalifragilistic", 20).is_empty(), "a word wider than the line is cut, not lost");
+    }
+
+    /// Every control kind, enabled and not, drawn on a canvas, and the same with a clip: a hash of the pixels, taken from the code that drew straight on the
+    /// canvas before rows were recorded into command lists. A change that moves one pixel changes it.
+    fn page_hash(w: i32, clip: Option<Rect>) -> u64 {
+        let f = form(w);
+        let rows = vec![
+            Row::heading("Display"),
+            Row::new("Dark theme", Control::Switch(true)).note("Applies to every program."),
+            Row::new("Dark theme", Control::Switch(false)).unavailable("Not implemented yet."),
+            Row::new("Timeout", Control::Choice { options: &SIX, selected: 2 }),
+            Row::new("Volume", Control::Slider(35)),
+            Row::new("Volume", Control::Slider(80)).unavailable("Not implemented yet: there is no audio driver."),
+            Row::new("Zone", Control::Stepper("UTC+01:00")),
+            Row::new("Version", Control::Value("Metallium 0.1")),
+            Row::new("More", Control::Link),
+            Row::new("Restart", Control::Button),
+            Row::new("Just text", Control::Text).note("A note that is long enough that it has to wrap onto a second and maybe a third line."),
+        ];
+        let (cw, ch) = (540, f.total(&rows) + 40);
+        let mut px = vec![0x202020u32; (cw * ch) as usize];
+        let mut c = Canvas::new(&mut px, cw, ch, cw);
+        if let Some(r) = clip {
+            c.set_clip(r);
+        }
+        f.draw(&mut c, &rows, 20);
+        px.iter().fold(0xcbf29ce484222325u64, |h, &p| (h ^ p as u64).wrapping_mul(0x100000001b3))
+    }
+
+    #[test]
+    fn drawing_a_page_is_pixel_for_pixel_what_it_was() {
+        assert_eq!((page_hash(500, None), page_hash(200, None), page_hash(500, Some(Rect::new(30, 150, 300, 200)))), (12255422298732599945, 4532427708192879853, 11614515832275056568));
     }
 }
