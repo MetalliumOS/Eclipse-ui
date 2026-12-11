@@ -61,8 +61,8 @@ pub fn record_header(l: &mut CommandList, m: &Metrics, f: &Fonts, pal: &Palette,
     l.label(m.margin - 2, at, face_of(title_face(&t, m.w - 2 * m.margin)), pal.foreground, 255, &t)
 }
 
-/// The name of one of the toolkit's faces (they are all the built-in ones).
-pub(crate) fn face_of(f: &Face) -> FaceId {
+/// The name of one of the toolkit's faces (they are all the built-in ones), for recording text into a command list.
+pub fn face_of(f: &Face) -> FaceId {
     face_id(f).unwrap_or(FaceId::Body)
 }
 
