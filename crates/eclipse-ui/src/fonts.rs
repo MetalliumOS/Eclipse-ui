@@ -136,6 +136,11 @@ pub fn text_at(c: &mut Canvas, x: i32, cy: i32, face: &Face, colour: u32, s: &st
     c.label(x, cy - face.line_height() / 2, face, colour, 255, s)
 }
 
+/// [`text_at`] recorded into a command list (see `metallium-draw`).
+pub fn record_text_at(l: &mut metallium_draw::CommandList, x: i32, cy: i32, face: &Face, colour: u32, s: &str) -> Result<(), metallium_draw::Full> {
+    l.label(x, cy - face.line_height() / 2, crate::metro::face_of(face), colour, 255, s)
+}
+
 /// `s` centred in `r`.
 pub fn text_centered(c: &mut Canvas, r: Rect, face: &Face, colour: u32, s: &str) {
     c.label_centered(r, face, colour, 255, s)
