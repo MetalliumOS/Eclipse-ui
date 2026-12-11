@@ -57,6 +57,7 @@ impl Scroller {
         }
         let mut steps = now.saturating_sub(self.last) / STEP_MS;
         self.last += steps * STEP_MS;
+        let shown = self.pixel();
         while steps > 0 {
             steps -= 1;
             self.pos = self.pos.saturating_add((self.vel * STEP_MS as i64 / 1000) as i32);
@@ -75,7 +76,8 @@ impl Scroller {
                 self.vel = 0;
             }
         }
-        self.vel != 0 || self.pos != self.rest_now()
+        // (the call that brings it to rest moves it too: that last position must be drawn, so it still counts as moving)
+        self.vel != 0 || self.pos != self.rest_now() || self.pixel() != shown
     }
     /// It is at the far end (the end of the content).
     pub fn at_end(&self) -> bool {
@@ -274,5 +276,25 @@ mod tests {
         t.jump(800);
         t.to_end();
         assert_eq!((t.offset(), t.following()), (-2000, true));
+    }
+    /// Whatever a tick changes on screen, it says so: a caller that draws only when `tick` returns true must never be left showing an older position.
+    #[test]
+    fn a_tick_that_moves_the_content_says_so_even_the_last_one() {
+        for (v, snap) in [(900, 0), (-1500, 0), (300, 100), (-250, 100), (40, 64), (2500, 0)] {
+            let mut s = Scroller::new(4000, 600, snap);
+            s.drag(-30 * 256, 0);
+            s.release(v, 10);
+            let (mut t, mut drawn) = (10u32, s.pixel());
+            for _ in 0..800 {
+                t += 16;
+                let moving = s.tick(t);
+                if moving {
+                    drawn = s.pixel();
+                } else {
+                    assert_eq!(drawn, s.pixel(), "v {v} snap {snap}: the position changed in a tick that said nothing moved");
+                    break;
+                }
+            }
+        }
     }
 }

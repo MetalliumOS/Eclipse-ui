@@ -7,8 +7,8 @@ description = "The Metro-style GUI toolkit for Metallium-OS: theme, animation, s
 
 [dependencies]
 metallium-gfx = { git = "https://github.com/MetalliumOS/Metallium-kernel", rev = "d6a78df" }
-metallium-draw = { git = "https://github.com/MetalliumOS/Metallium-graphics", rev = "9849127" }
-metallium-draw-soft = { git = "https://github.com/MetalliumOS/Metallium-graphics", rev = "9849127" }
+metallium-draw = { git = "https://github.com/MetalliumOS/Metallium-graphics", rev = "7790e05" }
+metallium-draw-soft = { git = "https://github.com/MetalliumOS/Metallium-graphics", rev = "7790e05" }
 metallium-input = { git = "https://github.com/MetalliumOS/Metallium-kernel", rev = "d6a78df" }
 
 [lints]
