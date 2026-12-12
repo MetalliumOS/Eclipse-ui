@@ -61,7 +61,7 @@ pub mod op {
     /// bytes), the two passphrases one after the other at the start of the session page's scratch area (the caller clears it afterwards). Only the settings program may ask; the
     /// compositor passes it to the session service, which checks the current passphrase. E_AUTH: that one is wrong; E_PERM: not the settings program, or no session service.
     pub const PASSPHRASE: u8 = 16;
-    /// Set the machine's date and time: the second word is milliseconds since 1970 (UTC). Only the settings program may ask; E_PERM otherwise, or where the compositor holds no right
+    /// Set the machine's date and time: the second word is milliseconds since 1970 (UTC). Only the settings program of an administrator's session may ask; E_PERM otherwise, or where the compositor holds no right
     /// to set the clock; E_INVAL for a time before 2024 or after 2100.
     pub const SET_TIME: u8 = 17;
 
