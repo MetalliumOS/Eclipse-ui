@@ -125,6 +125,11 @@ impl Connection {
         status(t.call([p::w0(op::POWER, 0, what), 0, 0])).map(|_| ())
     }
 
+    /// Set the date and time (`op::SET_TIME`; milliseconds since 1970, UTC). Only the settings program may.
+    pub fn set_time(&mut self, t: &mut dyn Transport, unix_ms: u64) -> Result<(), i64> {
+        status(t.call([p::w0(op::SET_TIME, 0, 0), unix_ms, 0])).map(|_| ())
+    }
+
     /// The shared object of this connection's session page (what `Transport::shm` takes).
     pub fn session_object(&self) -> u32 {
         self.session
