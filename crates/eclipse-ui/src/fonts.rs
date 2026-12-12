@@ -42,50 +42,14 @@ pub fn mono_scale(m: &Metrics, step: u32) -> i32 {
 
 /// The cell of the monospace face at `scale` percent: its width and its line height.
 pub fn mono_cell(scale: i32) -> (i32, i32) {
-    let adv = typeface::MONO.glyph('M').map_or(134, |g| g.adv as i32);
-    (((adv * scale / 100 + 8) >> 4).max(1), (typeface::MONO.line_height() * scale / 100).max(1))
+    metallium_draw_soft::mono_cell(scale)
 }
 
 /// Draw `s` in the monospace face at `scale` percent with the top left of its first cell at `(x, y)`: every glyph is enlarged smoothly (bilinear on its
 /// coverage) and the pen moves by exactly one cell of [`mono_cell`], so a line stays on the grid (the cursor and the columns line up). Returns the width drawn.
+/// (The drawing is `metallium_draw_soft::mono_label`, which a command list's `Mono` also uses.)
 pub fn mono_label(c: &mut Canvas, x: i32, y: i32, scale: i32, colour: u32, s: &str) -> i32 {
-    let face = &typeface::MONO;
-    let sc = scale.clamp(100, 400);
-    let cell = mono_cell(sc).0;
-    let mut pen = x * 16;
-    let cov = |g: &typeface::Glyph, sx: i32, sy: i32| -> i32 {
-        if sx < 0 || sy < 0 || sx >= g.w as i32 || sy >= g.h as i32 {
-            return 0;
-        }
-        let i = (sy * g.w as i32 + sx) as usize;
-        let byte = face.data[g.off as usize + i / 2];
-        (if i % 2 == 0 { byte & 15 } else { byte >> 4 }) as i32 * 17
-    };
-    for ch in s.chars() {
-        let Some(g) = face.glyph(ch).or_else(|| face.glyph('?')) else { continue };
-        if g.w > 0 && g.h > 0 {
-            let gx = ((pen + 8) >> 4) + (g.bx as i32 * sc).div_euclid(100);
-            let gy = y + (g.by as i32 * sc).div_euclid(100);
-            let (dw, dh) = ((g.w as i32 * sc + 99) / 100, (g.h as i32 * sc + 99) / 100);
-            for dy in -1..=dh {
-                // the source row under this row's middle, in 1/256 pixels
-                let fy = ((2 * dy + 1) * 100 * 128) / sc - 128;
-                let (y0, ty) = (fy >> 8, fy & 255);
-                for dx in -1..=dw {
-                    let fx = ((2 * dx + 1) * 100 * 128) / sc - 128;
-                    let (x0, tx) = (fx >> 8, fx & 255);
-                    let top = cov(g, x0, y0) * (256 - tx) + cov(g, x0 + 1, y0) * tx;
-                    let bottom = cov(g, x0, y0 + 1) * (256 - tx) + cov(g, x0 + 1, y0 + 1) * tx;
-                    let a = ((top * (256 - ty) + bottom * ty) >> 16) as u32;
-                    if a != 0 {
-                        c.fill_blend(Rect::new(gx + dx, gy + dy, 1, 1), colour, a.min(255));
-                    }
-                }
-            }
-        }
-        pen += cell * 16;
-    }
-    ((pen + 8) >> 4) - x
+    metallium_draw_soft::mono_label(c, x, y, scale, colour, 255, s)
 }
 
 #[cfg(test)]

@@ -7,7 +7,7 @@ description = "The program side of the window protocol: connect, make windows, d
 
 [dependencies]
 eclipse-proto = { path = "../eclipse-proto" }
-metallium-draw = { git = "https://github.com/MetalliumOS/Metallium-graphics", rev = "39d50c3" }
+metallium-draw = { git = "https://github.com/MetalliumOS/Metallium-graphics", rev = "b076a32" }
 
 [lints]
 workspace = true
