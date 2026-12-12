@@ -1,7 +1,9 @@
 //! The on-screen keyboard's look and layout, shared by everything that shows one (the shell's pages and the greeter): four rows of flat squares on a panel in the theme's colours, three layers
 //! (letters, symbols, more symbols: together every printable ASCII character), the pressed key and an active Shift in the user's accent colour. What a key *sends* is the user's
 //! business (the shell turns it into key events, the greeter into its own keys); this module only says where keys are, which key a point is on, and how they look.
-use crate::fonts::{text_centered, Fonts};
+use crate::fonts::{record_text_centered, Fonts};
+use crate::metro::dr;
+use metallium_draw::{CommandList, Full};
 use crate::theme::Palette;
 use alloc::vec::Vec;
 use metallium_gfx::{Canvas, Rect};
@@ -137,37 +139,46 @@ fn p(x: i32, y: i32) -> (i32, i32) {
 
 /// Draw the panel in the palette's colours (see [`Colours::of`]). A pressed key and an active Shift take the user's accent colour, as a tile would. `enter` is the label of the Enter key.
 pub fn draw(c: &mut Canvas, area: Rect, st: State, down: Option<Key>, f: &Fonts, pal: &Palette, accent: u32, enter: &str) {
-    let Colours { panel, key, special: key_special, ink: INK } = Colours::of(pal);
-    c.fill(area, panel);
+    let mut l = CommandList::new();
+    let _ = record(&mut l, area, st, down, f, pal, accent, enter);
+    crate::metro::run(&l, c);
+}
+
+/// [`draw`] recorded into a command list (see `metallium-draw`): flat squares, the labels, and the two arrows as lines.
+pub fn record(l: &mut CommandList, area: Rect, st: State, down: Option<Key>, f: &Fonts, pal: &Palette, accent: u32, enter: &str) -> Result<(), Full> {
+    let Colours { panel, key, special: key_special, ink } = Colours::of(pal);
+    l.fill(dr(area), panel)?;
+    let arrow = |l: &mut CommandList, a: (i32, i32), b: (i32, i32)| l.line(p(a.0, a.1), p(b.0, b.1), 3 * 16, ink, 255);
     for (r, k) in layout(area, st) {
         let special = matches!(k, Key::Shift | Key::Back | Key::Enter | Key::Layer | Key::More);
         let colour = if Some(k) == down || (k == Key::Shift && st.shift) { accent } else if special { key_special } else { key };
-        c.fill(r, colour); // flat squares, as tiles are
+        l.fill(dr(r), colour)?; // flat squares, as tiles are
         let (cx, cy) = (r.x + r.w / 2, r.y + r.h / 2);
         let arm = r.h / 5;
         match k {
             Key::Ch(ch) => {
                 let mut b = [0u8; 4];
-                text_centered(c, r, f.title, INK, ch.encode_utf8(&mut b));
+                record_text_centered(l, r, f.title, ink, ch.encode_utf8(&mut b))?;
             }
             Key::Space => {}
-            Key::Layer => text_centered(c, r, f.body, INK, if st.symbols { "abc" } else { "123" }),
-            Key::More => text_centered(c, r, f.body, INK, if st.more { "123" } else { "=\\<" }),
-            Key::Enter => text_centered(c, r, f.body, INK, enter),
+            Key::Layer => record_text_centered(l, r, f.body, ink, if st.symbols { "abc" } else { "123" })?,
+            Key::More => record_text_centered(l, r, f.body, ink, if st.more { "123" } else { "=\\<" })?,
+            Key::Enter => record_text_centered(l, r, f.body, ink, enter)?,
             Key::Back => {
                 // a left arrow
-                c.line(p(cx - arm, cy), p(cx + arm, cy), 3 * 16, INK, 255);
-                c.line(p(cx - arm, cy), p(cx - arm / 2, cy - arm / 2), 3 * 16, INK, 255);
-                c.line(p(cx - arm, cy), p(cx - arm / 2, cy + arm / 2), 3 * 16, INK, 255);
+                arrow(l, (cx - arm, cy), (cx + arm, cy))?;
+                arrow(l, (cx - arm, cy), (cx - arm / 2, cy - arm / 2))?;
+                arrow(l, (cx - arm, cy), (cx - arm / 2, cy + arm / 2))?;
             }
             Key::Shift => {
                 // an up arrow
-                c.line(p(cx, cy + arm), p(cx, cy - arm), 3 * 16, INK, 255);
-                c.line(p(cx, cy - arm), p(cx - arm / 2, cy - arm / 2), 3 * 16, INK, 255);
-                c.line(p(cx, cy - arm), p(cx + arm / 2, cy - arm / 2), 3 * 16, INK, 255);
+                arrow(l, (cx, cy + arm), (cx, cy - arm))?;
+                arrow(l, (cx, cy - arm), (cx - arm / 2, cy - arm / 2))?;
+                arrow(l, (cx, cy - arm), (cx + arm / 2, cy - arm / 2))?;
             }
         }
     }
+    Ok(())
 }
 
 #[cfg(test)]

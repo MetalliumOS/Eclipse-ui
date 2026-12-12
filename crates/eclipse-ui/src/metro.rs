@@ -67,7 +67,7 @@ pub fn face_of(f: &Face) -> FaceId {
 }
 
 /// Execute a list on a canvas (no images: the toolkit's controls draw none).
-pub(crate) fn run(l: &CommandList, c: &mut Canvas) {
+pub fn run(l: &CommandList, c: &mut Canvas) {
     render(l, &NoImages, c);
 }
 

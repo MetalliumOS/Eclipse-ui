@@ -8,6 +8,9 @@ extern crate alloc;
 #[cfg(test)]
 extern crate std;
 
+/// The command-list types the toolkit records into, for programs that only need to run one.
+pub use metallium_draw;
+
 pub mod anim;
 pub mod fonts;
 pub mod form;
