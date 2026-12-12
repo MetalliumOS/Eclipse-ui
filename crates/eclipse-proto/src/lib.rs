@@ -54,6 +54,9 @@ pub mod op {
     /// The upload is complete: decode it and show it in place of whatever the window showed (buffer or list). `arg` = [`COMMIT_FRAME`] or 0. A message the compositor
     /// refuses gives E_INVAL and the window keeps what it showed. A COMMIT of a buffer later takes the window back to buffers.
     pub const LIST_COMMIT: u8 = 14;
+    /// Switch the machine off (`arg` = [`power::OFF`]), restart it ([`power::RESTART`]) or restart it into the boot loader ([`power::BOOTLOADER`]). Only the settings program may ask
+    /// (as `SET_SETTING`); it does not come back when it works. E_PERM: not the settings program, or the compositor does not hold the power right.
+    pub const POWER: u8 = 15;
 
     // 32..=47: any program. 48..=63: the desktop role only. (PLAN.md §7)
     /// Read-only state for tools: `arg` = what (see `eclipse-core`).
@@ -240,6 +243,13 @@ pub const E_AGAIN: i64 = -10;
 pub const E_CONFIG: i64 = -20;
 
 /// The longest message a list upload may have (the list's own limits are tighter: 16384 commands and 256 KiB of text and points).
+/// What `op::POWER` does.
+pub mod power {
+    pub const OFF: u32 = 0;
+    pub const RESTART: u32 = 1;
+    pub const BOOTLOADER: u32 = 2;
+}
+
 pub const MAX_LIST_BYTES: usize = 512 * 1024;
 
 /// The largest window side.

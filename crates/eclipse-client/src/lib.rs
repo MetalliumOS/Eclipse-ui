@@ -120,6 +120,11 @@ impl Connection {
         status(t.call([p::w0(op::SET_SETTING, 0, key), value as u64, 0])).map(|_| ())
     }
 
+    /// Switch the machine off or restart it (`eclipse_proto::power`). Only the settings program may; the call does not return when it works.
+    pub fn power(&mut self, t: &mut dyn Transport, what: u32) -> Result<(), i64> {
+        status(t.call([p::w0(op::POWER, 0, what), 0, 0])).map(|_| ())
+    }
+
     /// Change the device name for everyone (at most `setting::NAME_MAX` bytes).
     pub fn set_name(&mut self, t: &mut dyn Transport, name: &str) -> Result<(), i64> {
         let w = p::setting::name_words(name);
