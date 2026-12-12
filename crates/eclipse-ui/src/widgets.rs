@@ -34,11 +34,36 @@ pub struct TextField {
     pub focused: bool,
     /// The longest text it takes, in characters.
     pub max: usize,
+    /// Show a dot for each character instead of the character (a passphrase).
+    pub masked: bool,
 }
 
 impl TextField {
     pub fn new(max: usize) -> TextField {
-        TextField { text: String::new(), cursor: 0, focused: false, max }
+        TextField { text: String::new(), cursor: 0, focused: false, max, masked: false }
+    }
+
+    /// A field for a secret: it shows dots, not the text.
+    pub fn secret(max: usize) -> TextField {
+        TextField { masked: true, ..TextField::new(max) }
+    }
+
+    /// The text as the field shows it (dots for a secret).
+    fn shown(&self, face: &Face) -> String {
+        if !self.masked {
+            return self.text.clone();
+        }
+        let dot = if face.glyph('\u{2022}').is_some() { '\u{2022}' } else { '*' };
+        self.text.chars().map(|_| dot).collect()
+    }
+
+    /// Forget the text: a secret that has been used. The characters are first replaced by NULs of the same length, so the bytes are written over in place (best effort: the
+    /// allocator may have kept an older copy from when the string grew).
+    pub fn clear(&mut self) {
+        let n = self.text.len();
+        self.text.replace_range(.., &"\0".repeat(n));
+        self.text.clear();
+        self.cursor = 0;
     }
 
     pub fn with_text(max: usize, text: &str) -> TextField {
@@ -114,12 +139,13 @@ impl TextField {
     pub fn tap(&mut self, face: &Face, x: i32) {
         let mut best = (i32::MAX, 0);
         let mut prefix = String::new();
+        let shown = self.shown(face);
         for i in 0..=self.text.chars().count() {
             let d = (face.width(&prefix) - x).abs();
             if d < best.0 {
                 best = (d, i);
             }
-            if let Some(c) = self.text.chars().nth(i) {
+            if let Some(c) = shown.chars().nth(i) {
                 prefix.push(c);
             }
         }
@@ -150,13 +176,14 @@ impl TextField {
         let x = r.x + pad;
         let room = r.w - 2 * pad;
         // keep the cursor in view: when the text is wider than the field, show its end (up to the cursor)
-        let before: String = self.text.chars().take(self.cursor).collect();
+        let shown = self.shown(face);
+        let before: String = shown.chars().take(self.cursor).collect();
         let shift = (face.width(&before) - room + 4).max(0);
         l.push_clip(dr(Rect::new(x, r.y, room, r.h)))?;
         if self.text.is_empty() {
             l.label(x, y, face_of(face), pal.subtle, 255, hint)?;
         } else {
-            l.label(x - shift, y, face_of(face), pal.foreground, 255, &self.text)?;
+            l.label(x - shift, y, face_of(face), pal.foreground, 255, &shown)?;
         }
         if self.focused {
             let cx = x - shift + face.width(&before);

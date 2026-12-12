@@ -125,6 +125,33 @@ impl Connection {
         status(t.call([p::w0(op::POWER, 0, what), 0, 0])).map(|_| ())
     }
 
+    /// The shared object of this connection's session page (what `Transport::shm` takes).
+    pub fn session_object(&self) -> u32 {
+        self.session
+    }
+
+    /// Change the passphrase of the user this screen belongs to (`op::PASSPHRASE`; only the settings program may). E_AUTH: `current` is wrong. The scratch area that carried
+    /// the passphrases is cleared again, whatever the answer.
+    pub fn change_passphrase(&mut self, t: &mut dyn Transport, current: &str, new: &str) -> Result<(), i64> {
+        let (a, b) = (current.as_bytes(), new.as_bytes());
+        if a.is_empty() || b.is_empty() || a.len() > p::PASSPHRASE_MAX || b.len() > p::PASSPHRASE_MAX {
+            return Err(p::E_INVAL);
+        }
+        let mut both = [0u8; 2 * p::PASSPHRASE_MAX];
+        both[..a.len()].copy_from_slice(a);
+        both[a.len()..a.len() + b.len()].copy_from_slice(b);
+        {
+            let page = t.shm(self.session).ok_or(p::E_NOMEM)?;
+            p::scratch_write(page, &both[..a.len() + b.len()]);
+        }
+        let r = status(t.call([p::w0(op::PASSPHRASE, 0, a.len() as u32 | (b.len() as u32) << 8), 0, 0])).map(|_| ());
+        both.fill(0);
+        if let Some(page) = t.shm(self.session) {
+            p::scratch_write(page, &[0u8; 2 * p::PASSPHRASE_MAX]);
+        }
+        r
+    }
+
     /// Change the device name for everyone (at most `setting::NAME_MAX` bytes).
     pub fn set_name(&mut self, t: &mut dyn Transport, name: &str) -> Result<(), i64> {
         let w = p::setting::name_words(name);

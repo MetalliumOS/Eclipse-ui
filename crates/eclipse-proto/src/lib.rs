@@ -57,6 +57,10 @@ pub mod op {
     /// Switch the machine off (`arg` = [`power::OFF`]), restart it ([`power::RESTART`]) or restart it into the boot loader ([`power::BOOTLOADER`]). Only the settings program may ask
     /// (as `SET_SETTING`); it does not come back when it works. E_PERM: not the settings program, or the compositor does not hold the power right.
     pub const POWER: u8 = 15;
+    /// Change the passphrase of the user this screen belongs to: `arg` = the current passphrase's length | the new one's length << 8 (each 1 to [`PASSPHRASE_MAX`](super::PASSPHRASE_MAX)
+    /// bytes), the two passphrases one after the other at the start of the session page's scratch area (the caller clears it afterwards). Only the settings program may ask; the
+    /// compositor passes it to the session service, which checks the current passphrase. E_AUTH: that one is wrong; E_PERM: not the settings program, or no session service.
+    pub const PASSPHRASE: u8 = 16;
 
     // 32..=47: any program. 48..=63: the desktop role only. (PLAN.md §7)
     /// Read-only state for tools: `arg` = what (see `eclipse-core`).
@@ -236,6 +240,8 @@ pub const E_PERM: i64 = -1;
 pub const E_BADWIN: i64 = -2;
 pub const E_FULL: i64 = -3;
 pub const E_INVAL: i64 = -5;
+/// A passphrase was wrong (`op::PASSPHRASE`).
+pub const E_AUTH: i64 = -13;
 pub const E_NOMEM: i64 = -8;
 /// Stale: a commit for a buffer generation that has been replaced.
 pub const E_AGAIN: i64 = -10;
@@ -249,6 +255,9 @@ pub mod power {
     pub const RESTART: u32 = 1;
     pub const BOOTLOADER: u32 = 2;
 }
+
+/// The longest passphrase `op::PASSPHRASE` takes, in bytes.
+pub const PASSPHRASE_MAX: usize = 64;
 
 pub const MAX_LIST_BYTES: usize = 512 * 1024;
 
